@@ -145,12 +145,19 @@ If you need provider-specific metadata blocks, opt in per call. Request only
 what you need — each provider you ask for adds latency:
 
 ```go
-result, _ := client.Recognize("https://audd.tech/example.mp3", &audd.RecognizeOptions{
+result, err := client.Recognize("https://audd.tech/example.mp3", &audd.RecognizeOptions{
     ReturnMetadata: "apple_music,spotify",
 })
-fmt.Println("Apple Music:", result.AppleMusic.URL)
-fmt.Println("Spotify URI:", result.Spotify.URI)
-fmt.Println("Preview:    ", result.PreviewURL())  // first preview across requested providers, "" if none
+if err != nil { log.Fatal(err) }
+if result == nil { return } // no match
+
+if result.AppleMusic != nil {
+    fmt.Println("Apple Music:", result.AppleMusic.URL)
+}
+if result.Spotify != nil {
+    fmt.Println("Spotify URI:", result.Spotify.URI)
+}
+fmt.Println("Preview:    ", result.PreviewURL()) // first preview across requested providers, "" if none
 ```
 
 Valid `ReturnMetadata` values: `apple_music`, `spotify`, `deezer`,
@@ -173,9 +180,11 @@ if raw, ok := result.Extras["song_length"]; ok {
 }
 
 // Same channel exists on every metadata block:
-if raw, ok := result.AppleMusic.Extras["genreNames"]; ok {
-    var genres []string
-    _ = json.Unmarshal(raw, &genres)
+if result.AppleMusic != nil {
+    if raw, ok := result.AppleMusic.Extras["genreNames"]; ok {
+        var genres []string
+        _ = json.Unmarshal(raw, &genres)
+    }
 }
 ```
 
@@ -184,7 +193,7 @@ map[string]string` field that's sent as additional form fields — useful
 for parameters the SDK doesn't expose as typed options:
 
 ```go
-result, _ := client.Recognize(url, &audd.RecognizeOptions{
+result, err := client.Recognize(url, &audd.RecognizeOptions{
     ReturnMetadata: "apple_music",
     ExtraParameters: map[string]string{
         "some_beta_flag": "true",
@@ -291,18 +300,22 @@ callback URL or poll for them.
 streams := client.Streams()
 
 // 1. Tell AudD where to POST recognition results for your account.
-streams.SetCallbackUrl("https://your.app/audd/callback", &audd.SetCallbackUrlOptions{
+err := streams.SetCallbackUrl("https://your.app/audd/callback", &audd.SetCallbackUrlOptions{
     ReturnMetadata: "apple_music,spotify",
 })
+if err != nil { log.Fatal(err) }
 
 // 2. Add streams to monitor.
-streams.Add(audd.AddStreamRequest{
-    URL: "https://example.com/radio.m3u8", RadioID: 1,
-})
-streams.Add(audd.AddStreamRequest{URL: "twitch:somechannel", RadioID: 2})
+for _, s := range []audd.AddStreamRequest{
+    {URL: "https://example.com/radio.m3u8", RadioID: 1},
+    {URL: "twitch:somechannel", RadioID: 2},
+} {
+    if err := streams.Add(s); err != nil { log.Fatal(err) }
+}
 
 // 3. Inspect what you have configured.
-list, _ := streams.List()
+list, err := streams.List()
+if err != nil { log.Fatal(err) }
 for _, s := range list {
     fmt.Println(s.RadioID, s.URL, "running:", s.StreamRunning)
 }
