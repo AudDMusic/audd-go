@@ -49,7 +49,7 @@ AUDD_OPENAPI_FIXTURES=../audd-openapi/fixtures go test -count=1 -run Contract -v
 - Type names use `AudD` casing (`AudDAPIError`, `AudDEvent`), never `Audd`. The `Audd*` aliases in `compat.go` exist for older code only; don't add new ones.
 - Keep the v0 API in `compat.go` working; it stays until v2.0.0.
 - Results keep an `Extras` map for server fields outside the typed surface; options structs take `ExtraParameters`, and a typed field wins on collision.
-- Recognition isn't retried once the upload has finished, and `CustomCatalog().Add` is never retried automatically.
+- Recognition is retried only when no connection could be made and after a 5xx, and `CustomCatalog().Add` is never retried automatically.
 - README.md is the full reference. Update it when the public API changes; CHANGELOG.md records releases.
 - Pushing a `v*` tag runs `.github/workflows/release.yml`, which checks the tag against `Version` in `version.go`, runs the tests and notifies pkg.go.dev. Don't tag unless asked.
 
