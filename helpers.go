@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"reflect"
 	"strconv"
 	"strings"
 )
@@ -74,21 +75,19 @@ func parseCallback(body []byte) (*StreamCallbackMatch, *StreamCallbackNotificati
 		return nil, nil, 0, &AudDSerializationError{Message: "callback body is not valid JSON: " + err.Error(), RawText: string(body)}
 	}
 
-	if notifRaw, ok := raw["notification"]; ok {
+	if notifRaw := raw["notification"]; isObject(notifRaw) {
 		var notif StreamCallbackNotification
 		if err := json.Unmarshal(notifRaw, &notif); err != nil {
 			return nil, nil, 0, &AudDSerializationError{Message: "callback notification: " + err.Error(), RawText: string(body)}
 		}
 		notif.RawResponse = append([]byte{}, body...)
-		if t, ok := raw["time"]; ok {
-			var ts int
-			_ = json.Unmarshal(t, &ts)
-			notif.Time = ts
+		if t := raw["time"]; t != nil && json.Unmarshal(t, &notif.Time) != nil {
+			coerceScalar(t, reflect.ValueOf(&notif.Time).Elem())
 		}
 		return nil, &notif, 0, nil
 	}
 
-	if resultRaw, ok := raw["result"]; ok {
+	if resultRaw := raw["result"]; isObject(resultRaw) {
 		match, songs, err := parseMatch(resultRaw, body)
 		if err != nil {
 			return nil, nil, 0, err
@@ -97,6 +96,11 @@ func parseCallback(body []byte) (*StreamCallbackMatch, *StreamCallbackNotificati
 	}
 
 	return nil, nil, 0, &AudDSerializationError{Message: "callback body has neither result nor notification", RawText: string(body)}
+}
+
+// isObject reports whether a JSON value is an object.
+func isObject(raw json.RawMessage) bool {
+	return strings.HasPrefix(strings.TrimSpace(string(raw)), "{")
 }
 
 // parseMatch decodes a `result` block into StreamCallbackMatch. The block's

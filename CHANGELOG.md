@@ -5,6 +5,35 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.0] - 2026-12-22
+
+### Added
+
+- `StreamCallbackSong.AudioID`: the `audio_id` of a song from your custom
+  catalog in a stream callback or longpoll event.
+- A deprecated parameter is now reported. The API answers such a request with
+  its normal result and a `warning` with code 51, and the message of that
+  warning goes to the `WithOnDeprecation` hook (`log.Printf` by default).
+
+### Fixed
+
+- `StreamingURL(ProviderAppleMusic)` without Apple Music metadata returned a
+  link that opened the song's lis.tn page. It now returns the link that
+  redirects to Apple Music. `StreamingURLs` has the same correction.
+- `StartSeconds` and `EndSeconds` are exact to the millisecond: `33.02`, where
+  it was `33.019999999999996`.
+- `HandleCallback` and `ParseCallback` read a `notification` only if it is an
+  object: `{"notification":null}` is now an `*AudDSerializationError` and no
+  longer an empty notification, and it doesn't hide a `result` next to it. A
+  `result` that isn't an object is an error too. The outer `time` is also read
+  when it is sent as text.
+
+### Deprecated
+
+- `ProviderNapster`, `NapsterMetadata` and the `Napster` fields. Napster has
+  shut down, and the API no longer returns its data. `StreamingURL` returns ""
+  for `ProviderNapster`, and `StreamingURLs` leaves it out.
+
 ## [1.5.22] - 2026-11-25
 
 ### Fixed

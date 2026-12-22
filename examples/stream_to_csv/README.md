@@ -25,8 +25,8 @@ How it works:
   and opens the iterator with `Streams().LongpollContext(ctx, category, nil)`.
   Longpoll uses the context form because we need cancellation: when SIGINT or
   SIGTERM fires, the context ends the poll and its channels close.
-- Each typed match from `poll.Matches` becomes CSV rows (one per candidate
-  song); notifications from `poll.Notifications` (stream stopped, can't
+- Each typed match from `poll.Matches` is one play of a song and becomes one
+  CSV row; notifications from `poll.Notifications` (stream stopped, can't
   connect, etc.) go to stderr. The loop exits when `poll.Errors` closes,
   logging the error first if the poll stopped on one.
 - The CSV writer flushes after every row, so a `kill -9` still leaves a

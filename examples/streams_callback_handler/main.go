@@ -14,11 +14,9 @@ import (
 func main() {
 	http.HandleFunc("/audd-callback", func(w http.ResponseWriter, r *http.Request) {
 		match, notif, err := audd.HandleCallback(r)
-		if err != nil {
-			http.Error(w, err.Error(), 400)
-			return
-		}
 		switch {
+		case err != nil:
+			log.Println("not a callback:", err)
 		case match != nil:
 			fmt.Printf("recognized: %s — %s (radio %d, score %d)\n",
 				match.Song.Artist, match.Song.Title, match.RadioID, match.Song.Score)
@@ -28,6 +26,8 @@ func main() {
 		case notif != nil:
 			fmt.Printf("notification %d: %s\n", notif.NotificationCode, notif.NotificationMessage)
 		}
+		// 200 OK in every case: a callback that gets another status is queued
+		// and sent again.
 		w.WriteHeader(http.StatusOK)
 	})
 	log.Println("listening on :8080")

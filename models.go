@@ -60,6 +60,8 @@ type DeezerMetadata struct {
 }
 
 // NapsterMetadata is the Napster metadata block.
+//
+// Deprecated: Napster has shut down, and the API no longer returns its data.
 type NapsterMetadata struct {
 	ID         string `json:"id,omitempty"`
 	Name       string `json:"name,omitempty"`
@@ -99,8 +101,9 @@ type Recognition struct {
 	AppleMusic  *AppleMusicMetadata `json:"apple_music,omitempty"`
 	Spotify     *SpotifyMetadata    `json:"spotify,omitempty"`
 	Deezer      *DeezerMetadata     `json:"deezer,omitempty"`
-	Napster     *NapsterMetadata    `json:"napster,omitempty"`
-	MusicBrainz []MusicBrainzEntry  `json:"musicbrainz,omitempty"`
+	// Deprecated: Napster has shut down, and the API no longer returns its data.
+	Napster     *NapsterMetadata   `json:"napster,omitempty"`
+	MusicBrainz []MusicBrainzEntry `json:"musicbrainz,omitempty"`
 
 	Extras      map[string]json.RawMessage `json:"-"`
 	RawResponse json.RawMessage            `json:"-"`
@@ -349,31 +352,40 @@ func (r *Recognition) IsPublicMatch() bool {
 // ThumbnailURL returns the cover-art URL for lis.tn-hosted song_links, else "".
 // YouTube and other hosts return "".
 func (r *Recognition) ThumbnailURL() string {
-	return lisTnStreamingURL(r.SongLink, "thumb")
+	return lisTnURL(r.SongLink, "thumb")
 }
 
-// StreamingProvider names the streaming services reachable via the lis.tn
-// `?<provider>` redirect helper.
+// StreamingProvider names a streaming service that StreamingURL has links for.
 type StreamingProvider string
 
 const (
 	ProviderSpotify    StreamingProvider = "spotify"
 	ProviderAppleMusic StreamingProvider = "apple_music"
 	ProviderDeezer     StreamingProvider = "deezer"
-	ProviderNapster    StreamingProvider = "napster"
 	ProviderYouTube    StreamingProvider = "youtube"
+
+	// Deprecated: Napster has shut down. StreamingURL returns "" for it.
+	ProviderNapster StreamingProvider = "napster"
 )
 
 // allStreamingProviders is the iteration order for StreamingURLs.
 var allStreamingProviders = []StreamingProvider{
-	ProviderSpotify, ProviderAppleMusic, ProviderDeezer, ProviderNapster, ProviderYouTube,
+	ProviderSpotify, ProviderAppleMusic, ProviderDeezer, ProviderYouTube,
 }
 
-// lisTnStreamingURL returns "<songLink>?<provider>" only when songLink is on
-// lis.tn. Returns "" for non-lis.tn links and when songLink is empty. lis.tn
+// lisTnKeys has what to add to a lis.tn link to be redirected to a provider.
+var lisTnKeys = map[StreamingProvider]string{
+	ProviderSpotify:    "spotify",
+	ProviderAppleMusic: "apple",
+	ProviderDeezer:     "deezer",
+	ProviderYouTube:    "youtube",
+}
+
+// lisTnURL returns "<songLink>?<key>" only when songLink is on lis.tn.
+// Returns "" for non-lis.tn links and when songLink or key is empty. lis.tn
 // 302-redirects "<songLink>?spotify" → that song's Spotify page (etc).
-func lisTnStreamingURL(songLink, provider string) string {
-	if songLink == "" {
+func lisTnURL(songLink, key string) string {
+	if songLink == "" || key == "" {
 		return ""
 	}
 	u, err := url.Parse(songLink)
@@ -384,7 +396,7 @@ func lisTnStreamingURL(songLink, provider string) string {
 	if u.RawQuery != "" {
 		sep = "&"
 	}
-	return songLink + sep + provider
+	return songLink + sep + key
 }
 
 // directStreamingURL pulls a direct provider URL out of the corresponding
@@ -436,20 +448,6 @@ func (r *Recognition) directStreamingURL(provider StreamingProvider) string {
 				return dz.Link
 			}
 		}
-	case ProviderNapster:
-		if r.Napster != nil {
-			if href := stringFromRaw(r.Napster.Extras["href"]); href != "" {
-				return href
-			}
-		}
-		if u, ok := r.Extras["napster"]; ok {
-			var np struct {
-				Href string `json:"href"`
-			}
-			if json.Unmarshal(u, &np) == nil && np.Href != "" {
-				return np.Href
-			}
-		}
 	}
 	return ""
 }
@@ -483,15 +481,15 @@ func stringFromRaw(raw json.RawMessage) string {
 //
 // Resolution order:
 //  1. Direct URL from the metadata block (apple_music.url,
-//     spotify.external_urls.spotify, deezer.link, napster.href) when the
-//     user requested that provider via ReturnMetadata. Direct = no redirect, faster.
-//  2. lis.tn redirect "<SongLink>?<provider>" when SongLink is on lis.tn.
+//     spotify.external_urls.spotify, deezer.link) when the user requested
+//     that provider via ReturnMetadata. Direct = no redirect, faster.
+//  2. lis.tn redirect, such as "<SongLink>?spotify", when SongLink is on lis.tn.
 //  3. "" otherwise. YouTube has no metadata-block fallback.
 func (r *Recognition) StreamingURL(provider StreamingProvider) string {
 	if direct := r.directStreamingURL(provider); direct != "" {
 		return direct
 	}
-	return lisTnStreamingURL(r.SongLink, string(provider))
+	return lisTnURL(r.SongLink, lisTnKeys[provider])
 }
 
 // StreamingURLs returns the union of all providers with a resolvable URL —
@@ -577,7 +575,7 @@ func applePreviewURL(raw json.RawMessage) string {
 // "" when SongLink is non-lis.tn (EnterpriseMatch doesn't have full metadata
 // blocks; only the lis.tn redirect path applies).
 func (m *EnterpriseMatch) StreamingURL(provider StreamingProvider) string {
-	return lisTnStreamingURL(m.SongLink, string(provider))
+	return lisTnURL(m.SongLink, lisTnKeys[provider])
 }
 
 // StreamingURLs returns all providers with a lis.tn redirect URL available.
@@ -701,7 +699,11 @@ func (s *Stream) UnmarshalJSON(data []byte) error {
 // StreamCallbackSong is one candidate song in a recognition match. Almost
 // every match has exactly one Song; multiple candidates only appear when the
 // same fingerprint resolves to several near-identical catalog records.
+//
+// AudioID is set only on a song from your custom catalog: the audio_id you
+// added it with.
 type StreamCallbackSong struct {
+	AudioID     *int                `json:"audio_id,omitempty"`
 	Score       int                 `json:"score"`
 	Artist      string              `json:"artist"`
 	Title       string              `json:"title"`
@@ -714,16 +716,17 @@ type StreamCallbackSong struct {
 	AppleMusic  *AppleMusicMetadata `json:"apple_music,omitempty"`
 	Spotify     *SpotifyMetadata    `json:"spotify,omitempty"`
 	Deezer      *DeezerMetadata     `json:"deezer,omitempty"`
-	Napster     *NapsterMetadata    `json:"napster,omitempty"`
-	MusicBrainz []MusicBrainzEntry  `json:"musicbrainz,omitempty"`
+	// Deprecated: Napster has shut down, and the API no longer returns its data.
+	Napster     *NapsterMetadata   `json:"napster,omitempty"`
+	MusicBrainz []MusicBrainzEntry `json:"musicbrainz,omitempty"`
 
 	Extras map[string]json.RawMessage `json:"-"`
 }
 
 // StreamCallbackMatch is one recognition event from a stream callback or
-// longpoll. Carries the top match in Song; rare extra candidates (which may
-// have a different artist or title — variant releases, near-duplicates) live
-// in Alternatives.
+// longpoll: one play of a song. Carries the top match in Song; rare extra
+// candidates for the same play (which may have a different artist or title —
+// variant releases, near-duplicates) live in Alternatives.
 type StreamCallbackMatch struct {
 	RadioID    int64  `json:"radio_id"`
 	Timestamp  string `json:"timestamp,omitempty"`
@@ -851,7 +854,7 @@ func (m *MusicBrainzEntry) UnmarshalJSON(data []byte) error {
 }
 
 var streamCallbackSongKnownKeys = map[string]bool{
-	"artist": true, "title": true, "score": true, "album": true,
+	"audio_id": true, "artist": true, "title": true, "score": true, "album": true,
 	"release_date": true, "label": true, "song_link": true,
 	"isrc": true, "upc": true,
 	"apple_music": true, "spotify": true, "deezer": true, "napster": true,

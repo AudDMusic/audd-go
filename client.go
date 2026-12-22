@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"net/http"
 	"os"
 	"strconv"
@@ -84,9 +85,9 @@ func WithEnterpriseTimeout(d time.Duration) Option {
 	return func(c *Client) { c.enterpriseTimeout = d }
 }
 
-// WithOnDeprecation registers a hook called when the server returns a code-51
-// deprecation warning alongside a usable result. Default is a stdlib log.Println.
-// Pass a no-op to silence.
+// WithOnDeprecation registers a hook that gets the API's message when a
+// request used a deprecated parameter (code 51). The request is still answered.
+// Default is a stdlib log.Println. Pass a no-op to silence.
 func WithOnDeprecation(fn func(string)) Option {
 	return func(c *Client) { c.onDeprecation = fn }
 }
@@ -129,8 +130,8 @@ type Client struct {
 	advancedClient *AdvancedClient
 }
 
-// NewClient builds an AudD client. Use the public token "test" for examples
-// (capped at 10 requests). For production, get a token from
+// NewClient builds an AudD client. The public token "test" works for Recognize,
+// up to 10 requests a day. For everything else, get a token from
 // dashboard.audd.io.
 //
 // If token is empty, the SDK falls back to the AUDD_API_TOKEN environment
@@ -302,7 +303,7 @@ func (c *Client) Advanced() *AdvancedClient {
 type RecognizeOptions struct {
 	// ReturnMetadata is the comma-separated list of metadata sources to include
 	// (e.g. "apple_music,spotify"). Valid values: "apple_music", "spotify",
-	// "deezer", "napster", "musicbrainz".
+	// "deezer", "musicbrainz".
 	ReturnMetadata string
 	// Market is the ISO country code (server default: "us").
 	Market string
@@ -322,7 +323,7 @@ type RecognizeOptions struct {
 type EnterpriseOptions struct {
 	// ReturnMetadata is the comma-separated list of metadata sources to include
 	// (e.g. "apple_music,spotify"). Valid values: "apple_music", "spotify",
-	// "deezer", "napster", "musicbrainz".
+	// "deezer", "musicbrainz".
 	ReturnMetadata string
 	// Skip is the number of 12-second chunks to skip after each run of
 	// scanned chunks.
@@ -485,9 +486,12 @@ func (c *Client) RecognizeEnterpriseContext(ctx context.Context, source Source, 
 	for _, ch := range chunks {
 		base, ok := parseOffsetToSeconds(ch.Offset)
 		if ok {
+			// Whole milliseconds, divided once: 24 + 9.02 is
+			// 33.019999999999996, 33020 / 1000 is 33.02.
+			baseMs := math.Round(base * 1000)
 			for i := range ch.Songs {
-				start := base + float64(ch.Songs[i].StartOffset)/1000
-				end := base + float64(ch.Songs[i].EndOffset)/1000
+				start := (baseMs + float64(ch.Songs[i].StartOffset)) / 1000
+				end := (baseMs + float64(ch.Songs[i].EndOffset)) / 1000
 				ch.Songs[i].StartSeconds = &start
 				ch.Songs[i].EndSeconds = &end
 			}
@@ -554,7 +558,8 @@ func boolStr(b bool) string {
 //   - For status=error with code 51 + a usable result: emits a deprecation
 //     log via OnDeprecation and falls through.
 //   - For status=error otherwise: returns the typed error.
-//   - For status=success: returns the body.
+//   - For status=success: returns the body. The message of a code-51
+//     `warning` in it goes to OnDeprecation.
 func (c *Client) decodeOrRaise(resp *httpResponse) (map[string]any, error) {
 	if resp.JSONBody == nil {
 		if resp.HTTPStatus >= httpClientErrorFloor {
@@ -574,6 +579,9 @@ func (c *Client) decodeOrRaise(resp *httpResponse) (map[string]any, error) {
 	case "error":
 		return nil, raiseFromErrorResponse(body, resp.HTTPStatus, resp.RequestID, false)
 	case "success":
+		if msg, ok := deprecationMessage(body["warning"]); ok && c.onDeprecation != nil {
+			c.onDeprecation(msg)
+		}
 		return body, nil
 	default:
 		return nil, &AudDAPIError{
@@ -590,18 +598,22 @@ func (c *Client) decodeOrRaise(resp *httpResponse) (map[string]any, error) {
 // body has a usable `result` field, we emit a deprecation message and rewrite
 // the body to look like a success response so downstream parsers can run.
 func (c *Client) maybeWarnAndStrip(body map[string]any) {
-	errBlock, _ := body["error"].(map[string]any)
-	codeF, _ := errBlock["error_code"].(float64)
-	if int(codeF) != deprecatedParamsCode {
+	msg, ok := deprecationMessage(body["error"])
+	if !ok || body["result"] == nil {
 		return
 	}
-	if _, hasResult := body["result"]; !hasResult || body["result"] == nil {
-		return
-	}
-	msg, _ := errBlock["error_message"].(string)
 	if c.onDeprecation != nil {
 		c.onDeprecation(msg)
 	}
 	delete(body, "error")
 	body["status"] = "success"
+}
+
+// deprecationMessage returns the message of an `error` or `warning` block, and
+// whether its code is the one for a deprecated parameter.
+func deprecationMessage(block any) (string, bool) {
+	m, _ := block.(map[string]any)
+	code, _ := m["error_code"].(float64)
+	msg, _ := m["error_message"].(string)
+	return msg, int(code) == deprecatedParamsCode
 }

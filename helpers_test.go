@@ -76,6 +76,63 @@ func TestParseCallback_NeitherResultNorNotification(t *testing.T) {
 	assert.Contains(t, err.Error(), "neither")
 }
 
+func TestParseCallback_SongFromYourCatalogHasItsAudioID(t *testing.T) {
+	match, _, err := ParseCallback([]byte(`{"result":{"radio_id":7,"results":[{"audio_id":"42"}]}}`))
+	require.NoError(t, err)
+	require.NotNil(t, match.Song.AudioID)
+	assert.Equal(t, 42, *match.Song.AudioID)
+	assert.NotContains(t, match.Song.Extras, "audio_id")
+}
+
+// A field of the wrong type stays at its zero value and costs nothing else.
+func TestParseCallback_FieldsOfTheWrongType(t *testing.T) {
+	match, _, err := ParseCallback([]byte(`{"result":{"radio_id":[7],"timestamp":{"a":1},"play_length":[1],"results":[1,null,"x",{"title":7,"score":"85"}]}}`))
+	require.NoError(t, err)
+	assert.Zero(t, match.RadioID)
+	assert.Empty(t, match.Timestamp)
+	assert.Zero(t, match.PlayLength)
+	assert.Equal(t, "7", match.Song.Title)
+	assert.Equal(t, 85, match.Song.Score)
+	assert.Empty(t, match.Alternatives)
+
+	_, notif, err := ParseCallback([]byte(`{"notification":{"radio_id":[3],"stream_running":[1],"notification_code":{"a":1},"notification_message":"can't connect"},"time":{"a":1}}`))
+	require.NoError(t, err)
+	assert.Zero(t, notif.RadioID)
+	assert.Nil(t, notif.StreamRunning)
+	assert.Zero(t, notif.NotificationCode)
+	assert.Zero(t, notif.Time)
+	assert.Equal(t, "can't connect", notif.NotificationMessage)
+}
+
+func TestParseCallback_TimeAsText(t *testing.T) {
+	_, notif, err := ParseCallback([]byte(`{"notification":{"radio_id":3},"time":"1766358000"}`))
+	require.NoError(t, err)
+	assert.Equal(t, 1766358000, notif.Time)
+}
+
+func TestParseCallback_NotificationOfTheWrongKindNeverHidesAResult(t *testing.T) {
+	for _, notification := range []string{`null`, `"x"`, `[]`, `[1]`} {
+		match, notif, err := ParseCallback([]byte(`{"notification":` + notification + `,"result":{"results":[{"title":"T"}]}}`))
+		require.NoError(t, err, notification)
+		assert.Nil(t, notif, notification)
+		require.NotNil(t, match, notification)
+		assert.Equal(t, "T", match.Song.Title)
+	}
+}
+
+func TestParseCallback_NotACallbackIsASerializationError(t *testing.T) {
+	for _, body := range []string{
+		``, `hello`, `null`, `7`, `"x"`, `[]`, `{}`,
+		`{"notification":null}`, `{"notification":[]}`, `{"notification":"x"}`,
+		`{"result":null}`, `{"result":[]}`, `{"result":"x"}`,
+	} {
+		match, notif, err := ParseCallback([]byte(body))
+		require.ErrorIs(t, err, ErrSerialization, body)
+		assert.Nil(t, match, body)
+		assert.Nil(t, notif, body)
+	}
+}
+
 func TestAddReturnToURL_Empty_NoChange(t *testing.T) {
 	got, err := addReturnToURL("https://x", "")
 	require.NoError(t, err)

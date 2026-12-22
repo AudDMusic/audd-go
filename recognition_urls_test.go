@@ -2,6 +2,7 @@ package audd
 
 import (
 	"encoding/json"
+	"reflect"
 	"testing"
 )
 
@@ -26,6 +27,42 @@ func TestStreamingURLLisTnRedirect(t *testing.T) {
 	}
 	if got := r.StreamingURL(ProviderYouTube); got != "https://lis.tn/abc?youtube" {
 		t.Fatalf("youtube unexpected: %q", got)
+	}
+}
+
+func TestStreamingURLAppleMusicRedirect(t *testing.T) {
+	// lis.tn's key for Apple Music is "apple", not "apple_music".
+	r := mkRecognition("https://lis.tn/abc", nil)
+	if got := r.StreamingURL(ProviderAppleMusic); got != "https://lis.tn/abc?apple" {
+		t.Fatalf("unexpected: %q", got)
+	}
+}
+
+func TestEnterpriseMatchStreamingURLs(t *testing.T) {
+	m := &EnterpriseMatch{SongLink: "https://lis.tn/abc"}
+	want := map[StreamingProvider]string{
+		ProviderSpotify:    "https://lis.tn/abc?spotify",
+		ProviderAppleMusic: "https://lis.tn/abc?apple",
+		ProviderDeezer:     "https://lis.tn/abc?deezer",
+		ProviderYouTube:    "https://lis.tn/abc?youtube",
+	}
+	if got := m.StreamingURLs(); !reflect.DeepEqual(got, want) {
+		t.Errorf("unexpected: %v", got)
+	}
+	if got := m.StreamingURL(ProviderNapster); got != "" {
+		t.Errorf("expected empty, got %q", got)
+	}
+}
+
+func TestNapsterHasNoURL(t *testing.T) {
+	r := mkRecognition("https://lis.tn/abc", map[string]any{
+		"napster": map[string]any{"href": "https://api.napster.com/v2.2/tracks/x"},
+	})
+	if got := r.StreamingURL(ProviderNapster); got != "" {
+		t.Errorf("expected empty, got %q", got)
+	}
+	if urls := r.StreamingURLs(); len(urls) != 4 || urls[ProviderNapster] != "" {
+		t.Errorf("expected Spotify, Apple Music, Deezer and YouTube, got %v", urls)
 	}
 }
 

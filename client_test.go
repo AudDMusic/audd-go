@@ -139,6 +139,52 @@ func TestRecognize_Code51WithResult_LogsAndReturnsResult(t *testing.T) {
 	assert.Contains(t, deprecMsg, "deprecated")
 }
 
+// The API answers a request with a deprecated parameter with its normal
+// result, or with none, and a `warning` next to it.
+func TestRecognize_Warning51NextToAResultReachesTheHook(t *testing.T) {
+	for _, result := range []string{`{"timecode":"00:01","artist":"X"}`, `null`} {
+		c, _ := newMockClient(t, func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(`{"status":"success","result":` + result + `,"warning":{"error_code":51,"error_message":"use another one"}}`))
+		})
+		var got []string
+		c.onDeprecation = func(msg string) { got = append(got, msg) }
+
+		res, err := c.RecognizeContext(context.Background(), "https://example.com/song.mp3", nil)
+		require.NoError(t, err)
+		assert.Equal(t, result == "null", res == nil)
+		assert.Equal(t, []string{"use another one"}, got)
+		_ = c.Close()
+	}
+}
+
+func TestRecognize_OtherWarningsAreNotADeprecation(t *testing.T) {
+	for _, warning := range []string{`{"error_code":52,"error_message":"x"}`, `"text"`, `null`} {
+		c, _ := newMockClient(t, func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(`{"status":"success","result":null,"warning":` + warning + `}`))
+		})
+		c.onDeprecation = func(msg string) { t.Errorf("%s: the hook got %q", warning, msg) }
+
+		res, err := c.RecognizeContext(context.Background(), "https://example.com/song.mp3", nil)
+		require.NoError(t, err)
+		assert.Nil(t, res)
+		_ = c.Close()
+	}
+}
+
+// 24 + 9020 / 1000 is 33.019999999999996 in floating point.
+func TestRecognizeEnterprise_PositionsAreExactToTheMillisecond(t *testing.T) {
+	c, _ := newMockClient(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"status":"success","result":[{"offset":"00:24","songs":[{"title":"T","start_offset":9020,"end_offset":9980}]}]}`))
+	})
+	defer func() { _ = c.Close() }()
+
+	matches, err := c.RecognizeEnterpriseContext(context.Background(), "https://example.com/song.mp3", nil)
+	require.NoError(t, err)
+	require.Len(t, matches, 1)
+	assert.Equal(t, 33.02, *matches[0].StartSeconds)
+	assert.Equal(t, 33.98, *matches[0].EndSeconds)
+}
+
 func TestRecognize_Code51NoResult_StillRaises(t *testing.T) {
 	c, _ := newMockClient(t, func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"status":"error","error":{"error_code":51,"error_message":"deprecated and missing"}}`))

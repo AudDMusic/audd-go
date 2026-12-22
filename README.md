@@ -16,7 +16,7 @@ The API itself is so simple that it can easily be used even without an SDK: [doc
 go get github.com/AudDMusic/audd-go
 ```
 
-Get your API token at [dashboard.audd.io](https://dashboard.audd.io).
+Get your API token at [dashboard.audd.io](https://dashboard.audd.io). The first 300 requests are free.
 
 Identify a song hosted at a URL:
 
@@ -100,8 +100,7 @@ client := audd.NewClient("")
 ```
 
 Get a real token at [dashboard.audd.io](https://dashboard.audd.io). The
-public `"test"` token works for the snippets above but is capped at 10
-requests.
+public `"test"` token works for `Recognize`, up to 10 requests a day.
 
 For long-running services that pull tokens from a secret manager and need to
 swap them without restarting:
@@ -262,8 +261,10 @@ Retries are cost-aware:
 
 - Read endpoints retry on 408/429/5xx and any net error.
 - Recognition endpoints retry only on 5xx and pre-upload connection failures
-  (DNS, TCP dial). Post-upload errors are not retried — the server may have
-  already done the metered work.
+  (DNS, TCP dial). A 5xx arrives after the upload, so each retry sends the
+  audio again: with `WithMaxAttempts(1)`, every call is sent once. After a
+  timeout, or when the connection breaks after the upload, a call isn't sent
+  again, because the server may already have the audio.
 - Mutating endpoints retry only on pre-upload connection failures.
 - `CustomCatalog().Add` is sent once and never retried automatically: check
   the error before sending it again (an upload to an `audio_id` that already
@@ -312,21 +313,25 @@ Inside your callback receiver, parse the POST body into a typed payload:
 ```go
 http.HandleFunc("/audd/callback", func(w http.ResponseWriter, r *http.Request) {
     match, notif, err := audd.HandleCallback(r)
-    if err != nil {
-        http.Error(w, err.Error(), http.StatusBadRequest)
-        return
+    switch {
+    case err != nil:
+        log.Println("not a callback:", err)
+    case match != nil:
+        log.Println(match.Song.Artist, "—", match.Song.Title)
+    case notif != nil:
+        log.Println("notification:", notif.NotificationMessage)
     }
-    if match != nil {
-        fmt.Println("matched:", match.Song.Artist, "—", match.Song.Title)
-        for _, alt := range match.Alternatives {
-            fmt.Println("  alt:", alt.Artist, "—", alt.Title)
-        }
-    }
-    if notif != nil {
-        fmt.Println("notification:", notif.NotificationMessage)
-    }
+    w.WriteHeader(http.StatusOK) // in every case
 })
 ```
+
+Answer `200 OK` to every POST on the callback path, and log a body you can't
+read: a callback that gets another status is [put in a queue and sent
+again](https://docs.audd.io/streams#using-callbacks).
+
+A match is one play of a song. `match.Song` is the top match;
+`match.Alternatives` can have other candidates for the same play, sometimes
+with a different artist or title.
 
 `HandleCallback(r)` reads the body and parses it. Use `audd.ParseCallback(body)` instead if you already have the bytes (queue consumer, replay tool).
 

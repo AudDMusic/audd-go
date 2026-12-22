@@ -182,19 +182,11 @@ func openCSV(path string) (*os.File, *csv.Writer, error) {
 	return f, w, nil
 }
 
-// writeMatches appends one CSV row per recognition entry. Most callbacks have
-// exactly one entry, but the schema is an array, so we honor it.
-// writeMatch appends a CSV row for the top song of a match, plus one row per
-// alternative candidate (rare — only when the fingerprint resolves to multiple
-// near-identical catalog records, which may have a different artist or title).
+// writeMatch appends the match's CSV row. A match is one play of a song: one
+// row, with the top match. Other candidates for the same play are in
+// m.Alternatives.
 func writeMatch(w *csv.Writer, m *audd.StreamCallbackMatch) {
-	writeSong(w, m, &m.Song)
-	for i := range m.Alternatives {
-		writeSong(w, m, &m.Alternatives[i])
-	}
-}
-
-func writeSong(w *csv.Writer, m *audd.StreamCallbackMatch, s *audd.StreamCallbackSong) {
+	s := m.Song
 	now := time.Now().UTC().Format(time.RFC3339)
 	row := []string{
 		now,
