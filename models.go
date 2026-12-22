@@ -232,9 +232,10 @@ func decodeLenientList[T any](v any) []T {
 //   - bool field ← number (!= 0) or a recognized boolean string
 //     ("true"/"1"/"yes"/"on" and "false"/"0"/"no"/"off"/"", case-insensitive).
 //
-// Anything unconvertible (garbage strings, objects, arrays) leaves the field
-// at its zero value and returns false. Numeric strings parse strictly: the
-// whole trimmed string must be a finite number.
+// Anything unconvertible (garbage strings, objects, arrays, numbers that don't
+// fit the field's type) leaves the field at its zero value and returns false.
+// Numeric strings parse strictly: the whole trimmed string must be a finite
+// number.
 func coerceScalar(raw json.RawMessage, fv reflect.Value) bool {
 	if fv.Kind() == reflect.Ptr {
 		inner := reflect.New(fv.Type().Elem())
@@ -261,12 +262,12 @@ func coerceScalar(raw json.RawMessage, fv reflect.Value) bool {
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		switch s := src.(type) {
 		case float64:
-			// A JSON integer decodes directly; only non-integral floats
-			// reach coercion. Truncate.
-			return setIntChecked(fv, int64(s))
+			// A JSON integer that fits decodes directly; what reaches
+			// coercion is a float or too large. Truncate.
+			return setWholePart(fv, s)
 		case string:
 			if f, ok := strictParseFloat(s); ok {
-				return setIntChecked(fv, int64(f))
+				return setWholePart(fv, f)
 			}
 		case bool:
 			var n int64
@@ -295,6 +296,16 @@ func coerceScalar(raw json.RawMessage, fv reflect.Value) bool {
 		}
 	}
 	return false
+}
+
+// setWholePart assigns the whole part of f unless it doesn't fit the field's
+// integer type.
+func setWholePart(fv reflect.Value, f float64) bool {
+	// Outside this range the conversion below gives an arbitrary integer.
+	if f < math.MinInt64 || f >= -math.MinInt64 {
+		return false
+	}
+	return setIntChecked(fv, int64(f))
 }
 
 // setIntChecked assigns n unless it overflows the field's integer width.

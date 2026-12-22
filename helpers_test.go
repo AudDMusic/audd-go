@@ -2,6 +2,7 @@ package audd
 
 import (
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -102,6 +103,31 @@ func TestParseCallback_FieldsOfTheWrongType(t *testing.T) {
 	assert.Zero(t, notif.NotificationCode)
 	assert.Zero(t, notif.Time)
 	assert.Equal(t, "can't connect", notif.NotificationMessage)
+}
+
+// A number that doesn't fit an int leaves its field empty and costs nothing else.
+func TestParseCallback_NumberThatDoesNotFit(t *testing.T) {
+	for _, number := range []string{
+		`1e19`, `-1e19`, `1e999`, `99999999999999999999`, `-99999999999999999999`, `9223372036854775808`,
+		`"1e19"`, `"99999999999999999999"`,
+	} {
+		body := `{"result":{"radio_id":#,"play_length":#,"results":[{"title":"T","score":#,"audio_id":#}]}}`
+		match, _, err := ParseCallback([]byte(strings.ReplaceAll(body, "#", number)))
+		require.NoError(t, err, number)
+		assert.Zero(t, match.RadioID, number)
+		assert.Zero(t, match.PlayLength, number)
+		assert.Equal(t, "T", match.Song.Title, number)
+		assert.Zero(t, match.Song.Score, number)
+		assert.Nil(t, match.Song.AudioID, number)
+
+		body = `{"notification":{"radio_id":#,"notification_code":#,"notification_message":"can't connect"},"time":#}`
+		_, notif, err := ParseCallback([]byte(strings.ReplaceAll(body, "#", number)))
+		require.NoError(t, err, number)
+		assert.Zero(t, notif.RadioID, number)
+		assert.Zero(t, notif.NotificationCode, number)
+		assert.Zero(t, notif.Time, number)
+		assert.Equal(t, "can't connect", notif.NotificationMessage, number)
+	}
 }
 
 func TestParseCallback_TimeAsText(t *testing.T) {

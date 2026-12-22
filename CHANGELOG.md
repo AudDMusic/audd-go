@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   longer an empty notification, and it doesn't hide a `result` next to it. A
   `result` that isn't an object is an error too. The outer `time` is also read
   when it is sent as text.
+- A number that doesn't fit an `int`, such as `1e19` in `play_length`, leaves
+  its field at zero (`AudioID` at nil). It was read as an arbitrary number.
 
 ### Deprecated
 
