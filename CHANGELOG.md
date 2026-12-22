@@ -10,7 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `StreamCallbackSong.AudioID`: the `audio_id` of a song from your custom
-  catalog in a stream callback or longpoll event.
+  catalog in a stream callback or longpoll event. Until now it was only in
+  `Extras`; it is no longer there, so read the new field instead.
 - A deprecated parameter is now reported. The API answers such a request with
   its normal result and a `warning` with code 51, and the message of that
   warning goes to the `WithOnDeprecation` hook (`log.Printf` by default).
