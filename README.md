@@ -168,9 +168,7 @@ accordingly.
 ### Reading additional metadata
 
 `result.Extras` is a `map[string]json.RawMessage` of every server field outside
-the typed surface; `result.RawResponse` is the original JSON object. Use them
-to read fields outside the typed surface or beta fields not yet exposed as typed
-properties:
+the typed surface; `result.RawResponse` is the original JSON object:
 
 ```go
 if raw, ok := result.Extras["song_length"]; ok {

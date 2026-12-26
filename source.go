@@ -32,7 +32,7 @@ type reopenerFn func() (formFields, error)
 //
 // Per-attempt re-opening is a defensive pattern: net/http does NOT auto-rewind
 // a body reader between attempts, so without this we'd silently send empty
-// bodies on retry. Mandatory across the SDK family for consistency and safety.
+// bodies on retry.
 func prepareSource(source Source) (reopenerFn, error) {
 	switch s := source.(type) {
 	case string:

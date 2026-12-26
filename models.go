@@ -707,9 +707,9 @@ func (s *Stream) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// StreamCallbackSong is one candidate song in a recognition match. Almost
-// every match has exactly one Song; multiple candidates only appear when the
-// same fingerprint resolves to several near-identical catalog records.
+// StreamCallbackSong is one candidate song in a recognition match. A match's
+// Song is the top match; its Alternatives are other candidates for the same
+// play.
 //
 // AudioID is set only on a song from your custom catalog: the audio_id you
 // added it with.
@@ -735,9 +735,9 @@ type StreamCallbackSong struct {
 }
 
 // StreamCallbackMatch is one recognition event from a stream callback or
-// longpoll: one play of a song. Carries the top match in Song; rare extra
-// candidates for the same play (which may have a different artist or title —
-// variant releases, near-duplicates) live in Alternatives.
+// longpoll: one play of a song. Carries the top match in Song; other
+// candidates for the same play (which may have a different artist or title)
+// are in Alternatives.
 type StreamCallbackMatch struct {
 	RadioID    int64  `json:"radio_id"`
 	Timestamp  string `json:"timestamp,omitempty"`

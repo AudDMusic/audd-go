@@ -312,10 +312,8 @@ type RecognizeOptions struct {
 	// it is shorter. Zero means no per-call bound.
 	Timeout time.Duration
 	// ExtraParameters lets you pass additional form fields the typed
-	// options don't cover — undocumented parameters, beta features, or
-	// any other API field not yet surfaced as a typed property. Typed
-	// fields take precedence: if a key here collides with a typed field
-	// that's been set, the typed value wins.
+	// options don't cover. Typed fields take precedence: if a key here
+	// collides with a typed field that's been set, the typed value wins.
 	ExtraParameters map[string]string
 }
 

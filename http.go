@@ -50,7 +50,7 @@ type formFields struct {
 }
 
 // httpClient performs the multipart form POSTs and the longpoll GETs against
-// AudD's HTTP API. POSTs carry the api_token as a form field; GETs never
+// AudD's API. POSTs carry the api_token as a form field; GETs never
 // carry it.
 type httpClient struct {
 	tokenMu  sync.RWMutex
