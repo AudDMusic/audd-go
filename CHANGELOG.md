@@ -30,6 +30,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   when it is sent as text.
 - A number that doesn't fit an `int`, such as `1e19` in `play_length`, leaves
   its field at zero (`AudioID` at nil). It was read as an arbitrary number.
+- A long recording no longer needs as much memory as the file is large. A file
+  path, an `*os.File`, a `[]byte` and the readers of `bytes`, `strings` and
+  `io.SectionReader` are sent in parts; the SDK used to copy the whole upload
+  into memory first. Other readers are still read into memory.
 
 ### Deprecated
 

@@ -42,7 +42,7 @@ func prepareSource(source Source) (reopenerFn, error) {
 		return func() (formFields, error) {
 			return formFields{File: &fileField{
 				Name: "upload.bin", ContentType: "application/octet-stream",
-				Reader: bytes.NewReader(buf),
+				Reader: bytes.NewReader(buf), At: bytes.NewReader(buf), Size: int64(len(buf)),
 			}}, nil
 		}, nil
 	case io.Reader:
@@ -70,10 +70,15 @@ func prepareStringSource(s string) (reopenerFn, error) {
 			if err != nil {
 				return formFields{}, err
 			}
-			return formFields{File: &fileField{
+			file := &fileField{
 				Name: filepath.Base(path), ContentType: "application/octet-stream",
 				Reader: f,
-			}}, nil
+			}
+			// The size of a pipe or a device isn't known before it's read.
+			if info, err := f.Stat(); err == nil && info.Mode().IsRegular() {
+				file.At, file.Size = f, info.Size()
+			}
+			return formFields{File: file}, nil
 		}, nil
 	}
 	// Better message for typo'd URLs. Tell them what we were looking for
@@ -110,11 +115,42 @@ func prepareReaderSource(r io.Reader) (reopenerFn, error) {
 				return formFields{}, err
 			}
 		}
-		return formFields{File: &fileField{
+		file := &fileField{
 			Name: "upload.bin", ContentType: "application/octet-stream",
 			Reader: callerOwnedReader{r},
-		}}, nil
+		}
+		if at := readerAt(r); at != nil && isSeeker {
+			end, err := seeker.Seek(0, io.SeekEnd)
+			if err != nil {
+				return formFields{}, err
+			}
+			if _, err := seeker.Seek(startPos, io.SeekStart); err != nil {
+				return formFields{}, err
+			}
+			// Some devices say that they end where they start, but they can be read.
+			if end > startPos {
+				file.At, file.Size = io.NewSectionReader(at, startPos, end-startPos), end-startPos
+			}
+		}
+		return formFields{File: file}, nil
 	}, nil
+}
+
+// readerAt returns r as an io.ReaderAt if its ReadAt surely gives the same
+// bytes as its Read. A type that embeds *os.File has both, but its Read can be
+// another one, for example to show the progress of an upload.
+func readerAt(r io.Reader) io.ReaderAt {
+	switch s := r.(type) {
+	case *os.File:
+		return s
+	case *bytes.Reader:
+		return s
+	case *strings.Reader:
+		return s
+	case *io.SectionReader:
+		return s
+	}
+	return nil
 }
 
 // callerOwnedReader hides any Close method on a caller-supplied reader so the

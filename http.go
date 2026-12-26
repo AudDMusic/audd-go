@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -40,6 +41,11 @@ type fileField struct {
 	Name        string
 	ContentType string
 	Reader      io.Reader
+	// At and Size are set for content that can be read at any position. It's
+	// sent in parts, straight from At. Content that has only a Reader is read
+	// into memory first, because the request needs a Content-Length.
+	At   io.ReaderAt
+	Size int64
 }
 
 // formFields is the per-attempt request payload built by a source re-opener.
@@ -101,9 +107,7 @@ func (h *httpClient) requestContext(ctx context.Context) (context.Context, conte
 }
 
 // postForm POSTs `fields` as multipart/form-data with `api_token` always added.
-// Builds the request body in a buffer (fully synchronous; no streaming
-// upload — AudD's audio uploads are bounded and we need a deterministic
-// Content-Length).
+// A request always has a Content-Length.
 func (h *httpClient) postForm(ctx context.Context, target string, fields formFields) (*httpResponse, error) {
 	// The file reader is consumed by this attempt; when it owns a resource
 	// (io.Closer — e.g. a file the SDK opened from a path source), release it
@@ -129,10 +133,13 @@ func (h *httpClient) postForm(ctx context.Context, target string, fields formFie
 		if err != nil {
 			return nil, err
 		}
-		if _, err := io.Copy(fw, fields.File.Reader); err != nil {
-			return nil, err
+		if fields.File.At == nil {
+			if _, err := io.Copy(fw, fields.File.Reader); err != nil {
+				return nil, err
+			}
 		}
 	}
+	split := buf.Len() // content that's sent straight from its source goes here
 	if err := mw.Close(); err != nil {
 		return nil, err
 	}
@@ -143,10 +150,58 @@ func (h *httpClient) postForm(ctx context.Context, target string, fields formFie
 	if err != nil {
 		return nil, err
 	}
+	if fields.File != nil && fields.File.At != nil {
+		up := &uploadParts{
+			head: buf.Bytes()[:split], tail: buf.Bytes()[split:],
+			at: fields.File.At, size: fields.File.Size,
+		}
+		defer up.stop()
+		req.Body = up.body()
+		req.ContentLength = int64(buf.Len()) + up.size
+		req.GetBody = func() (io.ReadCloser, error) { return up.body(), nil }
+	}
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	req.Header.Set("User-Agent", userAgent())
 	return h.do(req)
 }
+
+// uploadParts is a request body that is read from the source while it's sent.
+type uploadParts struct {
+	head, tail []byte
+	at         io.ReaderAt
+	size       int64
+
+	mu      sync.Mutex
+	stopped bool
+}
+
+// body returns the whole body, from its beginning. net/http asks for another
+// one when it has to send the request again on a new connection or after a
+// redirect.
+func (u *uploadParts) body() io.ReadCloser {
+	return io.NopCloser(io.MultiReader(
+		bytes.NewReader(u.head), io.NewSectionReader(u, 0, u.size), bytes.NewReader(u.tail)))
+}
+
+func (u *uploadParts) ReadAt(p []byte, off int64) (int, error) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.stopped {
+		return 0, errUploadStopped
+	}
+	return u.at.ReadAt(p, off)
+}
+
+// stop ends the access to the source. net/http may keep reading a request's
+// body for a moment after the response has arrived, but from then on, the
+// caller can close or change what it passed.
+func (u *uploadParts) stop() {
+	u.mu.Lock()
+	u.stopped = true
+	u.mu.Unlock()
+}
+
+var errUploadStopped = errors.New("audd: the request has ended")
 
 // getNoToken sends a GET with query params and without the api_token. The
 // longpoll endpoint (the only GET) is authorized by its category alone.
