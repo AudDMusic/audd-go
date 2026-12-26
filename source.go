@@ -74,8 +74,9 @@ func prepareStringSource(s string) (reopenerFn, error) {
 				Name: filepath.Base(path), ContentType: "application/octet-stream",
 				Reader: f,
 			}
-			// The size of a pipe or a device isn't known before it's read.
-			if info, err := f.Stat(); err == nil && info.Mode().IsRegular() {
+			// The size of a pipe or a device isn't known before it's read, and
+			// some file systems say that it's 0.
+			if info, err := f.Stat(); err == nil && info.Mode().IsRegular() && info.Size() > 0 {
 				file.At, file.Size = f, info.Size()
 			}
 			return formFields{File: file}, nil
@@ -120,15 +121,13 @@ func prepareReaderSource(r io.Reader) (reopenerFn, error) {
 			Reader: callerOwnedReader{r},
 		}
 		if at := readerAt(r); at != nil && isSeeker {
-			end, err := seeker.Seek(0, io.SeekEnd)
-			if err != nil {
-				return formFields{}, err
-			}
+			end, endErr := seeker.Seek(0, io.SeekEnd)
 			if _, err := seeker.Seek(startPos, io.SeekStart); err != nil {
 				return formFields{}, err
 			}
-			// Some devices say that they end where they start, but they can be read.
-			if end > startPos {
+			// Some devices can't say where they end, or say that they end where
+			// they start, but they can be read.
+			if endErr == nil && end > startPos {
 				file.At, file.Size = io.NewSectionReader(at, startPos, end-startPos), end-startPos
 			}
 		}

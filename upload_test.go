@@ -181,6 +181,24 @@ func TestUpload_EmptyFileIsSentEmpty(t *testing.T) {
 	}
 }
 
+// Some file systems don't know a file's size before it has been read, and say
+// that it's 0.
+func TestUpload_AFileThatSaysItIsEmptyIsReadToItsEnd(t *testing.T) {
+	const path = "/proc/version"
+	content, err := os.ReadFile(path)
+	if err != nil {
+		t.Skip("only on Linux")
+	}
+	for _, source := range []Source{path, openFile(t, path)} {
+		c, got := uploadServer(t)
+		_, err := c.RecognizeEnterprise(source, nil)
+		require.NoError(t, err)
+		require.Len(t, *got, 1)
+		assert.EqualValues(t, len(content), (*got)[0].size)
+		assert.Equal(t, sha256.Sum256(content), (*got)[0].sum)
+	}
+}
+
 func TestUpload_StartsWhereTheReaderStands_AlsoWhenItIsRepeated(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "clip.mp3")
 	require.NoError(t, os.WriteFile(path, []byte("0123456789"), 0o600))
