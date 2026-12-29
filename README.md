@@ -218,7 +218,7 @@ case errors.Is(err, audd.ErrQuota):
 case errors.Is(err, audd.ErrInvalidAudio):
     // 300 / 400 / 500 — audio is the problem
 case errors.Is(err, audd.ErrRateLimit):
-    // 611 — back off and retry
+    // 611 / 613 — back off and retry
 case errors.Is(err, audd.ErrServer):
     // 5xx, non-JSON gateway responses
 case err != nil:
@@ -260,9 +260,9 @@ client := audd.NewClient("your-api-token",
 
 An injected `http.Client` carries every request, enterprise uploads and
 longpoll waits included. Leave its `Timeout` at 0: the SDK bounds each
-request itself (the standard and enterprise timeouts above, and the poll
-timeout plus 10 seconds for longpoll), and a non-zero `Timeout` caps them
-all.
+request itself (the standard and enterprise timeouts above, the poll
+timeout plus 10 seconds for longpoll, 90 seconds for past plays, and 150
+seconds for airplay reports), and a non-zero `Timeout` caps them all.
 
 Retries are cost-aware:
 
@@ -291,8 +291,9 @@ drop-in.
 
 Stream recognition turns AudD into a continuous monitor for an audio stream
 (internet radio, Twitch, YouTube live, raw HLS/Icecast) and notifies you for
-every recognized song. Set up streams once, then either receive matches via a
-callback URL or poll for them.
+every recognized song. Set up streams once, then receive matches via a
+callback URL, poll for them, or
+[read the plays later](#past-plays-and-airplay-reports).
 
 ```go
 streams := client.Streams()
@@ -406,6 +407,70 @@ defer poll.Close()
 `audd.DeriveLongpollCategory(token, radioID)` is also available as a package
 function for computing categories on a server and shipping them to a frontend
 that runs `NewLongpollConsumer`.
+
+### Past plays and airplay reports
+
+AudD stores the plays of your streams for 13 months, so you can also read
+them later, without a server of your own. `Plays` goes through all the plays
+in a time range:
+
+```go
+start := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
+end := start.AddDate(0, 0, 7)
+
+plays := streams.Plays(&audd.StreamPlaysOptions{
+    RadioIDs: []int{42},
+    From:     start,
+    To:       end,
+})
+for plays.Next() {
+    play := plays.Play()
+    fmt.Println(play.Timestamp, play.Song.Artist, "—", play.Song.Title)
+}
+if err := plays.Err(); err != nil { log.Fatal(err) }
+```
+
+A play has everything that a match from a callback has, and also a `PlayID`
+and a `StartTime`. Leave out the `RadioIDs` to get the plays of all your
+streams. Without times, you get the last 24 hours. `PlaysPage` returns a
+single page with a `NextCursor`, for example for a web page with a "Next"
+button.
+
+`Report` counts the plays of each song:
+
+```go
+rows, err := streams.Report(&audd.StreamReportOptions{
+    From:    start,
+    To:      end,
+    GroupBy: "song",
+})
+if err != nil { log.Fatal(err) }
+for _, row := range rows {
+    fmt.Println(row.Plays, row.Artist, "—", row.Title)
+}
+```
+
+Without `GroupBy`, there's a row for each stream, song and day. The days are
+in UTC, or in the time zone that you set as `TimeZone`, for example
+`Europe/Berlin`. If you set one, let the report begin and end at midnight
+there, too: otherwise, the first and the last day aren't complete.
+
+`ReportFile` gets the report as a CSV or Excel file:
+
+```go
+file, err := streams.ReportFile(&audd.StreamReportOptions{From: start, To: end}, "xlsx")
+if err != nil { log.Fatal(err) }
+err = os.WriteFile(file.Filename, file.Content, 0o644)
+if err != nil { log.Fatal(err) }
+```
+
+A report can cover up to 92 days, and `Plays` any number of days. The first
+stored plays are from December 19, 2026, and plays are stored only while your
+account has a callback URL (`https://audd.tech/empty/` is enough). With the
+`*Context` forms, you can cancel a request or give it a deadline; the context
+of `PlaysContext` is for all the requests of a loop together. The
+[docs](https://docs.audd.io/streams#past-plays-and-airplay-reports) have all
+the fields.
 
 ## Migrating from v0.x
 
