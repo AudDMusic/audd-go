@@ -295,6 +295,19 @@ func TestPlaysAndReports_RefuseAnEmptyListOfStreams(t *testing.T) {
 	}
 }
 
+func TestPlays_RefusesARangeThatCannotBeRight(t *testing.T) {
+	c, _ := newPlaysServer(t, "nothing is sent")
+	for _, opts := range []*StreamPlaysOptions{
+		{From: playsStart, To: time.Unix(playsStart.UnixMilli(), 0)}, // milliseconds read as seconds
+		{From: playsStart, To: playsStart.AddDate(100, 0, 1)},
+		{From: time.Unix(0, 0).AddDate(-200, 0, 0)},
+	} {
+		plays := c.Streams().Plays(opts)
+		assert.ErrorContains(t, plays.Err(), "more than 100 years", "%v", opts)
+		assert.False(t, plays.Next())
+	}
+}
+
 func TestReports_NeedBothTimes(t *testing.T) {
 	c, _ := newPlaysServer(t, "nothing is sent")
 	for _, opts := range []*StreamReportOptions{nil, {}, {From: playsStart}, {To: playsStart}} {

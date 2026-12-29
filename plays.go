@@ -96,6 +96,12 @@ func (s *StreamsClient) PlaysContext(ctx context.Context, opts *StreamPlaysOptio
 	if end.IsZero() {
 		end = time.Now()
 	}
+	// Such a range is a mistake, for example milliseconds that were read as
+	// seconds, and it would be split into thousands of requests.
+	if !from.IsZero() && end.After(from.AddDate(100, 0, 0)) {
+		it.err = errors.New("audd: From and To are more than 100 years apart")
+		return it
+	}
 	for !from.IsZero() && end.Sub(from) > playsLastPart {
 		border := from.Add(playsPart)
 		add(from, border)
