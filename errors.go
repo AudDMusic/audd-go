@@ -95,13 +95,13 @@ func sentinelForCode(code int) error {
 		return ErrQuota
 	case 904, 905:
 		return ErrSubscription
-	case 50, 51, 600, 601, 602, 700, 701, 702, 906:
+	case 50, 51, 600, 601, 602, 612, 700, 701, 702, 906:
 		return ErrInvalidRequest
 	case 300, 400, 500:
 		return ErrInvalidAudio
 	case 610:
 		return ErrStreamLimit
-	case 611:
+	case 611, 613:
 		return ErrRateLimit
 	case 907:
 		return ErrNotReleased

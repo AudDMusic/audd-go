@@ -2,6 +2,8 @@ package audd
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"math"
 	"net/url"
 	"reflect"
@@ -763,6 +765,65 @@ type StreamCallbackNotification struct {
 	RawResponse json.RawMessage            `json:"-"`
 }
 
+// StreamPlay is one stored play of a song on a stream: everything that the
+// callback for it had, plus its ID and start time. PlayLength is 0 for streams
+// with Callbacks: "before".
+type StreamPlay struct {
+	StreamCallbackMatch
+	// PlayID is the ID of the play. It's the same in every request, so you can
+	// use it as a key.
+	PlayID string `json:"play_id"`
+	// StartTime is when the play started, in seconds since 1970.
+	// time.Unix(play.StartTime, 0) is the same as a time.Time.
+	StartTime int64 `json:"start_time"`
+}
+
+// StreamPlaysPage is one page of stored plays.
+type StreamPlaysPage struct {
+	Plays []StreamPlay `json:"plays"`
+	// NextCursor is the Cursor for the next page. It's empty on the last page.
+	NextCursor string `json:"next_cursor"`
+
+	Extras      map[string]json.RawMessage `json:"-"`
+	RawResponse json.RawMessage            `json:"-"`
+}
+
+// StreamReportRow is one row of an airplay report: how often a song was
+// played. RadioID and Date are set if the report is grouped by stream and by
+// day.
+type StreamReportRow struct {
+	RadioID int    `json:"radio_id,omitempty"`
+	Date    string `json:"date,omitempty"` // YYYY-MM-DD, in the time zone of the report
+	Artist  string `json:"artist"`
+	Title   string `json:"title"`
+	Album   string `json:"album"`
+	Label   string `json:"label"`
+	ISRC    string `json:"isrc"`
+	UPC     string `json:"upc"`
+	AudioID *int   `json:"audio_id,omitempty"` // only for songs from your custom catalog
+	Plays   int    `json:"plays"`
+	// PlayLength is for how long the song was played in all of these plays
+	// together, in seconds. Plays without a length count as 0, for example all
+	// plays of streams with Callbacks: "before".
+	PlayLength int `json:"play_length"`
+
+	Extras      map[string]json.RawMessage `json:"-"`
+	RawResponse json.RawMessage            `json:"-"`
+}
+
+// StreamReportFile is an airplay report as a CSV or Excel file.
+type StreamReportFile struct {
+	// Filename is a name for the file, for example
+	// "audd-airplay-20261201-20261231.csv".
+	Filename string
+	Content  []byte
+}
+
+// String is the name and the size, so that a log doesn't get the whole file.
+func (f StreamReportFile) String() string {
+	return fmt.Sprintf("%s (%d bytes)", f.Filename, len(f.Content))
+}
+
 // LyricsResult is one entry in the findLyrics response array.
 type LyricsResult struct {
 	Artist    string `json:"artist"`
@@ -883,6 +944,50 @@ func (s *StreamCallbackSong) UnmarshalJSON(data []byte) error {
 
 var streamCallbackMatchKnownKeys = map[string]bool{
 	"radio_id": true, "timestamp": true, "play_length": true, "results": true,
+}
+
+var streamPlayKnownKeys = map[string]bool{"play_id": true, "start_time": true}
+
+func (p *StreamPlay) UnmarshalJSON(data []byte) error {
+	if !isObject(data) {
+		return errors.New("audd: a play must be a JSON object") // null, too
+	}
+	match, _, err := parseMatch(data, data)
+	if err != nil {
+		return err
+	}
+	p.StreamCallbackMatch = *match
+	p.Extras = extrasFromRaw(match.Extras, streamPlayKnownKeys)
+	_, err = lenientUnmarshal(data, p)
+	return err
+}
+
+var streamPlaysPageKnownKeys = map[string]bool{"plays": true, "next_cursor": true}
+
+func (p *StreamPlaysPage) UnmarshalJSON(data []byte) error {
+	raw, err := lenientUnmarshal(data, p)
+	if err != nil {
+		return err
+	}
+	p.Extras = extrasFromRaw(raw, streamPlaysPageKnownKeys)
+	p.RawResponse = append(p.RawResponse[:0], data...)
+	return nil
+}
+
+var streamReportRowKnownKeys = map[string]bool{
+	"radio_id": true, "date": true, "artist": true, "title": true,
+	"album": true, "label": true, "isrc": true, "upc": true,
+	"audio_id": true, "plays": true, "play_length": true,
+}
+
+func (r *StreamReportRow) UnmarshalJSON(data []byte) error {
+	raw, err := lenientUnmarshal(data, r)
+	if err != nil {
+		return err
+	}
+	r.Extras = extrasFromRaw(raw, streamReportRowKnownKeys)
+	r.RawResponse = append(r.RawResponse[:0], data...)
+	return nil
 }
 
 var streamCallbackNotificationKnownKeys = map[string]bool{

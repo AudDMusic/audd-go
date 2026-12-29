@@ -11,7 +11,9 @@ import (
 
 // RetryClass determines retry semantics.
 //
-//	RetryClassRead        — idempotent reads (Streams.List, Streams.GetCallbackUrl):
+//	RetryClassRead        — idempotent reads (Streams.List, Streams.GetCallbackUrl,
+//	                        Streams.Plays, Streams.PlaysPage, Streams.Report,
+//	                        Streams.ReportFile):
 //	                        retry on 408/429/5xx + any connection error.
 //	RetryClassRecognition — Recognize, RecognizeEnterprise, Advanced.FindLyrics:
 //	                        retry on pre-upload connection failures + 5xx.

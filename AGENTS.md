@@ -9,7 +9,7 @@ One package at the repository root:
 - `client.go`: `Client`, `NewClient`, `Recognize` / `RecognizeEnterprise` and their options
 - `models.go`: response types and the lenient decoder (`lenientUnmarshal`)
 - `errors.go`: the error types (`AudDAPIError`, `AudDConnectionError`, ...); `retry.go`, `http.go`, `source.go`: retries, transport, source detection
-- `streams.go`, `longpoll.go`, `custom_catalog.go`, `advanced.go`: the `Streams()`, `CustomCatalog()` and `Advanced()` namespaces
+- `streams.go`, `plays.go`, `longpoll.go`, `custom_catalog.go`, `advanced.go`: the `Streams()`, `CustomCatalog()` and `Advanced()` namespaces
 - `compat.go`: the v0 API (`RecognizeByUrl`, `Song`, the `Audd*` aliases), kept until v2.0.0
 - `version.go`: `Version`, sent in the User-Agent
 - `*_test.go`: offline tests against `httptest` servers; `testdata/`: their fixtures

@@ -49,6 +49,8 @@ func TestStreams_NonContextWrappers_HitExpectedPaths(t *testing.T) {
 			_, _ = w.Write([]byte(`{"status":"success","result":"https://example.com/cb"}`))
 		case "/getStreams/":
 			_, _ = w.Write([]byte(`{"status":"success","result":[]}`))
+		case "/getStreamPlays/", "/getStreamReport/":
+			answerFor(w, r)
 		default:
 			_, _ = w.Write([]byte(`{"status":"success","result":true}`))
 		}
@@ -63,6 +65,16 @@ func TestStreams_NonContextWrappers_HitExpectedPaths(t *testing.T) {
 	_, err = c.Streams().List()
 	require.NoError(t, err)
 	require.NoError(t, c.Streams().Delete(1))
+	plays := c.Streams().Plays(nil)
+	assert.True(t, plays.Next())
+	require.NoError(t, plays.Err())
+	_, err = c.Streams().PlaysPage(nil)
+	require.NoError(t, err)
+	report := &StreamReportOptions{From: playsStart, To: playsStart.Add(oneDay)}
+	_, err = c.Streams().Report(report)
+	require.NoError(t, err)
+	_, err = c.Streams().ReportFile(report, "csv")
+	require.NoError(t, err)
 
 	assert.Equal(t, []string{
 		"/setCallbackUrl/",
@@ -71,6 +83,10 @@ func TestStreams_NonContextWrappers_HitExpectedPaths(t *testing.T) {
 		"/setStreamUrl/",
 		"/getStreams/",
 		"/deleteStream/",
+		"/getStreamPlays/",
+		"/getStreamPlays/",
+		"/getStreamReport/",
+		"/getStreamReport/",
 	}, seenPaths)
 }
 

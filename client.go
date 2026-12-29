@@ -75,6 +75,8 @@ func WithBackoffFactor(d time.Duration) Option {
 
 // WithStandardTimeout overrides the per-request timeout for non-enterprise
 // endpoints (default 60s). It applies with an injected client as well.
+// Stored plays always have at least 90s, and airplay reports 150s, because
+// the API can take that long.
 func WithStandardTimeout(d time.Duration) Option {
 	return func(c *Client) { c.standardTimeout = d }
 }
@@ -122,7 +124,8 @@ type Client struct {
 	enterpriseHTTP *httpClient
 	// longpollHTTP has no client-level timeout; each longpoll request gets a
 	// per-request deadline sized to the poll timeout plus a margin, so poll
-	// timeouts above the standard 60s work.
+	// timeouts above the standard 60s work. Stored plays and airplay reports
+	// use it for the same reason.
 	longpollHTTP *httpClient
 
 	streams        *StreamsClient

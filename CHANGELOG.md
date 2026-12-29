@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Stored plays and airplay reports. `Streams().Plays` goes through all the plays
+  of your streams in a time range, and `PlaysPage` returns a single page of
+  them. `Report` counts how often each song was played, and `ReportFile` gets
+  the same report as a CSV or Excel file. AudD stores the plays for 13 months;
+  the first ones are from December 19, 2026.
 - `StreamCallbackSong.AudioID`: the `audio_id` of a song from your custom
   catalog in a stream callback or longpoll event. Until now it was only in
   `Extras`; it is no longer there, so read the new field instead.

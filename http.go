@@ -33,6 +33,7 @@ type httpResponse struct {
 	JSONBody   map[string]any
 	HTTPStatus int
 	RequestID  string
+	Header     http.Header
 	RawBody    []byte
 }
 
@@ -239,6 +240,7 @@ func (h *httpClient) do(req *http.Request) (*httpResponse, error) {
 	out := &httpResponse{
 		HTTPStatus: res.StatusCode,
 		RequestID:  requestIDFromHeaders(res.Header),
+		Header:     res.Header,
 		RawBody:    body,
 	}
 	if len(body) > 0 {
