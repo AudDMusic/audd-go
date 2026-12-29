@@ -303,7 +303,7 @@ func TestPlays_RefusesARangeThatCannotBeRight(t *testing.T) {
 		{From: time.Unix(0, 0).AddDate(-200, 0, 0)},
 	} {
 		plays := c.Streams().Plays(opts)
-		assert.ErrorContains(t, plays.Err(), "more than 100 years", "%v", opts)
+		assert.ErrorContains(t, plays.Err(), "more than 100 years apart; leave To out", "%v", opts)
 		assert.False(t, plays.Next())
 	}
 }
@@ -327,7 +327,7 @@ func TestPlaysAndReports_ExtraParameters(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []fields{
 		{"radio_id": "7", "order": "asc", "limit": "100", "new": "1", "timezone": "Asia/Tokyo"}, // the typed field wins
-		{"cursor": "one", "limit": "100"},
+		{"cursor": "one", "limit": "100", "new": "1", "timezone": "Asia/Tokyo"},                 // the cursor stands for the streams
 		{"cursor": "abc", "new": "1", "radio_id": "9", "timezone": "Asia/Tokyo"},
 	}, got.asked)
 
@@ -342,6 +342,17 @@ func TestPlaysAndReports_ExtraParameters(t *testing.T) {
 		{"from_time": "1797724800", "to_time": "1797811200", "timezone": "Europe/Berlin", "new": "1", "radio_id": "9", "format": "csv"},
 	}, got.asked)
 	assert.Equal(t, fields{"new": "1", "radio_id": "9", "timezone": "Asia/Tokyo"}, extra, "the caller's map stays as it was")
+}
+
+// The API refuses other values for what the cursor stands for.
+func TestPlays_LaterPagesLeaveOutWhatTheCursorStandsFor(t *testing.T) {
+	c, got := newPlaysServer(t, playsPath, onePage(`"one"`), onePage("null"))
+	extra := fields{"new": "1", "radio_id": "9", "from_time": "5", "to_time": "6", "order": "up"}
+	assert.Empty(t, readAll(c.Streams().Plays(&StreamPlaysOptions{ExtraParameters: extra})))
+	assert.Equal(t, []fields{
+		{"new": "1", "radio_id": "9", "from_time": "5", "to_time": "6", "order": "asc", "limit": "100"},
+		{"new": "1", "cursor": "one", "limit": "100"},
+	}, got.asked)
 }
 
 // --- All the plays ---

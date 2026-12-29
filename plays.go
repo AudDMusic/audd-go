@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"mime"
 	"slices"
 	"strconv"
@@ -80,7 +81,7 @@ func (s *StreamsClient) PlaysContext(ctx context.Context, opts *StreamPlaysOptio
 	if o.PageSize == 0 {
 		o.PageSize = 100
 	}
-	it := &StreamPlaysIterator{s: s, ctx: ctx, limit: strconv.Itoa(o.PageSize)}
+	it := &StreamPlaysIterator{s: s, ctx: ctx}
 	ids, err := radioIDField(o.RadioIDs)
 	if err != nil {
 		it.err = err
@@ -89,7 +90,7 @@ func (s *StreamsClient) PlaysContext(ctx context.Context, opts *StreamPlaysOptio
 	add := func(from, to time.Time) {
 		it.requests = append(it.requests, givenFields(o.ExtraParameters, map[string]string{
 			"radio_id": ids, "from_time": timeField(from), "to_time": timeField(to),
-			"order": o.Order, "limit": it.limit,
+			"order": o.Order, "limit": strconv.Itoa(o.PageSize),
 		}))
 	}
 	from, end := o.From, o.To
@@ -99,7 +100,7 @@ func (s *StreamsClient) PlaysContext(ctx context.Context, opts *StreamPlaysOptio
 	// Such a range is a mistake, for example milliseconds that were read as
 	// seconds, and it would be split into thousands of requests.
 	if !from.IsZero() && end.After(from.AddDate(100, 0, 0)) {
-		it.err = errors.New("audd: From and To are more than 100 years apart")
+		it.err = errors.New("audd: From and To are more than 100 years apart; leave To out to get the plays until now")
 		return it
 	}
 	for !from.IsZero() && end.Sub(from) > playsLastPart {
@@ -118,7 +119,6 @@ func (s *StreamsClient) PlaysContext(ctx context.Context, opts *StreamPlaysOptio
 type StreamPlaysIterator struct {
 	s        *StreamsClient
 	ctx      context.Context
-	limit    string
 	requests []map[string]string // the next one for each part of the range that isn't done
 	plays    []StreamPlay        // the rest of the current page
 	play     StreamPlay
@@ -141,11 +141,22 @@ func (it *StreamPlaysIterator) Next() bool {
 		if page.NextCursor == "" {
 			it.requests = it.requests[1:]
 		} else {
-			it.requests[0] = map[string]string{"cursor": page.NextCursor, "limit": it.limit}
+			it.requests[0] = nextPageFields(it.requests[0], page.NextCursor)
 		}
 	}
 	it.play, it.plays = it.plays[0], it.plays[1:]
 	return true
+}
+
+// nextPageFields returns the request for the page after a cursor. The cursor
+// stands for the streams, the times and the order: the API refuses other values.
+func nextPageFields(data map[string]string, cursor string) map[string]string {
+	next := maps.Clone(data)
+	for _, name := range []string{"radio_id", "from_time", "to_time", "order"} {
+		delete(next, name)
+	}
+	next["cursor"] = cursor
+	return next
 }
 
 // Play returns the play that Next moved to.
