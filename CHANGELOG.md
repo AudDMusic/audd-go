@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   them. `Report` counts how often each song was played, and `ReportFile` gets
   the same report as a CSV or Excel file. AudD stores the plays for 13 months;
   the first ones are from December 19, 2026.
+- `CustomCatalog().List` returns the songs in your custom catalog, with the
+  `AudioID` and `DurationMs` of each, and `CustomCatalog().Delete` removes a song.
 - `StreamCallbackSong.AudioID`: the `audio_id` of a song from your custom
   catalog in a stream callback or longpoll event. Until now it was only in
   `Extras`; it is no longer there, so read the new field instead.
@@ -35,6 +37,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   when it is sent as text.
 - A number that doesn't fit an `int`, such as `1e19` in `play_length`, leaves
   its field at zero (`AudioID` at nil). It was read as an arbitrary number.
+- An upload to the custom catalog can take up to 5 minutes. The SDK stopped
+  waiting after 60 seconds, but the server can need a minute to add a long
+  recording. If a file is too large to be uploaded, the error now says so and
+  matches `ErrInvalidAudio`, and error `614` (too many uploads at the same time)
+  matches `ErrRateLimit`.
+- `Recognize` with the extra parameter `all=true` returns the first of the
+  matches from your custom catalog. It returned no match.
 - A long recording no longer needs as much memory as the file is large. A file
   path, an `*os.File`, a `[]byte` and the readers of `bytes`, `strings` and
   `io.SectionReader` are sent in parts; the SDK used to copy the whole upload
