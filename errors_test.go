@@ -37,6 +37,7 @@ func TestSentinelMatching_ByCode(t *testing.T) {
 		{610, ErrStreamLimit},
 		{611, ErrRateLimit},
 		{613, ErrRateLimit},
+		{614, ErrRateLimit},
 		{907, ErrNotReleased},
 		{19, ErrBlocked},
 		{31337, ErrBlocked},

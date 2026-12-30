@@ -440,7 +440,8 @@ err := client.CustomCatalog().Add(audioID, "/path/to/track.mp3")
 ```
 
 Custom-catalog access requires a separate subscription. Contact api@audd.io
-to get it enabled.
+to get it enabled. With this access, `client.Recognize` searches your songs
+instead of our music database.
 
 ## Advanced
 

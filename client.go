@@ -253,6 +253,16 @@ func (o *callObserver) done(resp *httpResponse) {
 	})
 }
 
+// attemptLimit returns the time for each attempt of a call that can take
+// longer than others. WithStandardTimeout can make it longer still, and 0 or
+// less means no limit.
+func (c *Client) attemptLimit(limit time.Duration) time.Duration {
+	if c.standardTimeout <= 0 || c.standardTimeout > limit {
+		return c.standardTimeout
+	}
+	return limit
+}
+
 // applyCallTimeout applies a per-call deadline when timeout > 0. The returned
 // cancel func must always be called.
 func applyCallTimeout(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
@@ -401,8 +411,13 @@ func (c *Client) RecognizeContext(ctx context.Context, source Source, opts *Reco
 	if err != nil {
 		return nil, err
 	}
+	result := body["result"]
+	// A list has all the matches in a custom catalog (all=true): the first one counts.
+	if list, ok := result.([]any); ok && len(list) > 0 {
+		result = list[0]
+	}
 	// Anything other than a JSON object (null, [], a string) is "no match".
-	resultRaw, ok := body["result"].(map[string]any)
+	resultRaw, ok := result.(map[string]any)
 	if !ok {
 		return nil, nil
 	}

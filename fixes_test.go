@@ -214,7 +214,7 @@ func TestLenient_LyricsResult_WrongTypedSongID(t *testing.T) {
 // --- Lenient parsing: wrong-shaped containers degrade instead of failing ---
 
 func TestLenient_Recognize_NonObjectResultIsNoMatch(t *testing.T) {
-	for _, result := range []string{`[]`, `"x"`, `5`, `[{"artist":"A"}]`} {
+	for _, result := range []string{`[]`, `"x"`, `5`, `["A"]`} {
 		c, _ := newMockClient(t, func(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write([]byte(`{"status":"success","result":` + result + `}`))
 		})

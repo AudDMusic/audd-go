@@ -709,6 +709,27 @@ func (s *Stream) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// CatalogSong is a song in your custom catalog.
+type CatalogSong struct {
+	AudioID    int `json:"audio_id"`    // the ID that you added the song with
+	DurationMs int `json:"duration_ms"` // how long the song is, in milliseconds
+
+	Extras      map[string]json.RawMessage `json:"-"`
+	RawResponse json.RawMessage            `json:"-"`
+}
+
+var catalogSongKnownKeys = map[string]bool{"audio_id": true, "duration_ms": true}
+
+func (s *CatalogSong) UnmarshalJSON(data []byte) error {
+	raw, err := lenientUnmarshal(data, s)
+	if err != nil {
+		return err
+	}
+	s.Extras = extrasFromRaw(raw, catalogSongKnownKeys)
+	s.RawResponse = append(s.RawResponse[:0], data...)
+	return nil
+}
+
 // StreamCallbackSong is one candidate song in a recognition match. A match's
 // Song is the top match; its Alternatives are other candidates for the same
 // play.

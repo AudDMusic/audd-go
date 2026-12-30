@@ -20,7 +20,7 @@ const (
 	reportTimeout = 150 * time.Second
 )
 
-// One request can ask for at most 92 days, so Plays splits a longer range into
+// One request can ask for at most 93 days, so Plays splits a longer range into
 // parts of 90 days. A rest of up to a day goes into the last part. A request of
 // its own for "the last 5 seconds" would fail if the clock here is a bit fast,
 // because that range would be in the server's future.
@@ -175,7 +175,7 @@ type StreamPlaysPageOptions struct {
 	// RadioIDs are the streams. Leave it nil for all of your streams, also the
 	// ones you've deleted.
 	RadioIDs []int
-	// From and To are the time range, up to 92 days long: plays that started at
+	// From and To are the time range, up to 93 days long: plays that started at
 	// From or later, and before To. Without To, it ends now. Without From, it
 	// starts 24 hours before To.
 	From, To time.Time
@@ -235,7 +235,7 @@ func (s *StreamsClient) playsPage(ctx context.Context, data map[string]string) (
 // StreamReportOptions says what an airplay report is about. From and To are
 // required.
 type StreamReportOptions struct {
-	// From and To are the time range, up to 92 days long: plays that started at
+	// From and To are the time range, up to 93 days long: plays that started at
 	// From or later, and before To.
 	From, To time.Time
 	// RadioIDs are the streams. Leave it nil for all of your streams.
@@ -337,9 +337,7 @@ func reportFields(opts *StreamReportOptions) (map[string]string, error) {
 // read sends a request for plays or a report. limit is the time for each
 // attempt, but WithStandardTimeout can make it longer.
 func (s *StreamsClient) read(ctx context.Context, method string, data map[string]string, limit time.Duration) (*httpResponse, error) {
-	if standard := s.c.standardTimeout; standard <= 0 || standard > limit {
-		limit = standard
-	}
+	limit = s.c.attemptLimit(limit)
 	endpoint := apiBase + "/" + method + "/"
 	obs := s.c.observeCall(method, endpoint)
 	resp, err := retryDo(ctx, s.c.retryPolicy(RetryClassRead), func() (*httpResponse, error) {

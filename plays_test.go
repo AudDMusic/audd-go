@@ -242,7 +242,7 @@ func TestPlaysPage_ToleratesWrongTypes(t *testing.T) {
 }
 
 func TestPlaysPage_ErrorsOfTheAPI(t *testing.T) {
-	tooLong := "Getting stream plays failed: from `from_time` to `to_time` can be at most 92 days."
+	tooLong := "Getting stream plays failed: from `from_time` to `to_time` can be at most 93 days."
 	c, _ := newPlaysServer(t, playsPath, failure(612, tooLong),
 		failure(904, "Getting stream plays failed: getStreamPlays is not available with your api_token."),
 		reply{contentType: "text/html", body: "<html>Sign in to this network</html>"},
@@ -443,7 +443,7 @@ func TestPlays_SplitsOnlyWhatIsTooLong(t *testing.T) {
 			from, _ := strconv.ParseInt(asked["from_time"], 10, 64)
 			until, _ := strconv.ParseInt(asked["to_time"], 10, 64)
 			assert.Greater(t, until, from, "%d days", days)
-			assert.LessOrEqual(t, until-from, int64(92*86400), "%d days", days)
+			assert.LessOrEqual(t, until-from, int64(93*86400), "%d days", days)
 			if i > 0 {
 				assert.Equal(t, got.asked[i-1]["to_time"], asked["from_time"], "no gap, and nothing twice")
 			}
@@ -535,7 +535,7 @@ func TestReport_ReturnsTypedRows(t *testing.T) {
 }
 
 func TestReport_ErrorOfTheAPI(t *testing.T) {
-	c, _ := newPlaysServer(t, reportPath, failure(612, "at most 92 days"), reply{status: 404, contentType: "text/html", body: "<html>404</html>"})
+	c, _ := newPlaysServer(t, reportPath, failure(612, "at most 93 days"), reply{status: 404, contentType: "text/html", body: "<html>404</html>"})
 	opts := &StreamReportOptions{From: time.Unix(1, 0), To: playsStart}
 	_, err := c.Streams().Report(opts)
 	assert.ErrorIs(t, err, ErrInvalidRequest)
@@ -593,7 +593,7 @@ func TestReportFile_OnlyAFileIsAFile(t *testing.T) {
 		reply
 		want error
 	}{
-		{"an error of the API", failure(612, "at most 92 days"), ErrInvalidRequest},
+		{"an error of the API", failure(612, "at most 93 days"), ErrInvalidRequest},
 		{"an error with an HTTP status", reply{status: 400, body: failure(906, "`timezone` must be an IANA name").body}, ErrInvalidRequest},
 		{"JSON without an error", success(reportRows), ErrSerialization},
 		{"JSON that ends too early", reply{body: `{"status": "succ`}, ErrSerialization},
