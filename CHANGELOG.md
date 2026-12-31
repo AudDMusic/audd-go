@@ -30,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   redirects to Apple Music. `StreamingURLs` has the same correction.
 - `StartSeconds` and `EndSeconds` are exact to the millisecond: `33.02`, where
   it was `33.019999999999996`.
+- `EndSeconds` is nil when the API doesn't say where a match ends. It was the
+  start of the chunk, so the match ended before it started.
 - `HandleCallback` and `ParseCallback` read a `notification` only if it is an
   object: `{"notification":null}` is now an `*AudDSerializationError` and no
   longer an empty notification, and it doesn't hide a `result` next to it. A

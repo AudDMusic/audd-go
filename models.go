@@ -623,7 +623,8 @@ type EnterpriseMatch struct {
 
 	// StartSeconds and EndSeconds locate the match within the uploaded file,
 	// in seconds: the chunk's offset in the file plus the fragment-relative
-	// StartOffset/EndOffset. nil when the chunk carried no usable offset.
+	// StartOffset/EndOffset. nil when the chunk carried no usable offset;
+	// EndSeconds also when the match has no EndOffset.
 	// Computed by the SDK during flatten, not present on the wire.
 	StartSeconds *float64 `json:"-"`
 	EndSeconds   *float64 `json:"-"`

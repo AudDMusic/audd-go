@@ -507,9 +507,11 @@ func (c *Client) RecognizeEnterpriseContext(ctx context.Context, source Source, 
 			baseMs := math.Round(base * 1000)
 			for i := range ch.Songs {
 				start := (baseMs + float64(ch.Songs[i].StartOffset)) / 1000
-				end := (baseMs + float64(ch.Songs[i].EndOffset)) / 1000
 				ch.Songs[i].StartSeconds = &start
-				ch.Songs[i].EndSeconds = &end
+				if ch.Songs[i].EndOffset != 0 { // without it, the end is unknown
+					end := (baseMs + float64(ch.Songs[i].EndOffset)) / 1000
+					ch.Songs[i].EndSeconds = &end
+				}
 			}
 		}
 		out = append(out, ch.Songs...)

@@ -185,6 +185,24 @@ func TestRecognizeEnterprise_PositionsAreExactToTheMillisecond(t *testing.T) {
 	assert.Equal(t, 33.98, *matches[0].EndSeconds)
 }
 
+// A match from a custom catalog can come without an end_offset. An end of 0
+// would be before the start.
+func TestRecognizeEnterprise_WithoutAnEndOffsetTheEndIsUnknown(t *testing.T) {
+	c, _ := newMockClient(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"status":"success","result":[{"offset":"00:24","songs":[{"audio_id":7,"start_offset":1},{"audio_id":8,"start_offset":1,"end_offset":0}]}]}`))
+	})
+	defer func() { _ = c.Close() }()
+
+	matches, err := c.RecognizeEnterpriseContext(context.Background(), "https://example.com/song.mp3", nil)
+	require.NoError(t, err)
+	require.Len(t, matches, 2)
+	for _, m := range matches {
+		require.NotNil(t, m.StartSeconds)
+		assert.Equal(t, 24.001, *m.StartSeconds)
+		assert.Nil(t, m.EndSeconds)
+	}
+}
+
 func TestRecognize_Code51NoResult_StillRaises(t *testing.T) {
 	c, _ := newMockClient(t, func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"status":"error","error":{"error_code":51,"error_message":"deprecated and missing"}}`))
